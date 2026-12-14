@@ -1,0 +1,4 @@
+/* 16FIT motion system */
+const fitReduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fitMotionEnter(root){if(fitReduced()||!root.animate)return;root.animate([{opacity:.55,translate:'0 12px'},{opacity:1,translate:'0 0'}],{duration:290,easing:'cubic-bezier(.2,.8,.2,1)'});[...root.querySelectorAll('.hero,.card,.deviceCard,.syncHero,.mapShell,.quick')].slice(0,10).forEach((el,i)=>el.animate([{opacity:.4,translate:'0 10px'},{opacity:1,translate:'0 0'}],{duration:350,delay:Math.min(i*32,160),easing:'cubic-bezier(.2,.75,.25,1)',fill:'backwards'}));}
+function fitSeriesFeedback(i,j,done){if(!done||fitReduced())return;let el=document.querySelector(`[data-series="${i}-${j}"]`);if(el?.animate)el.animate([{backgroundColor:'#c5fa3245',scale:'1.015'},{backgroundColor:'#c5fa320a',scale:'1'}],{duration:420,easing:'ease-out'});}

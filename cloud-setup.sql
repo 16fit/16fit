@@ -1,0 +1,17 @@
+-- Execute no SQL Editor de um projeto Supabase novo. Não exponha chaves privadas.
+create table if not exists public.fit_backups(user_id uuid primary key references auth.users(id) on delete cascade, payload jsonb not null, updated_at timestamptz not null default now());
+create table if not exists public.fit_admins(user_id uuid primary key references auth.users(id) on delete cascade);
+create table if not exists public.fit_events(id bigint generated always as identity primary key,user_id uuid not null references auth.users(id) on delete cascade,kind text not null check(kind in ('session','workout')),device text not null check(device in ('Android','iOS','Desktop')),standalone boolean not null,created_at timestamptz not null default now());
+alter table public.fit_backups enable row level security;
+alter table public.fit_admins enable row level security;
+alter table public.fit_events enable row level security;
+revoke all on public.fit_backups,public.fit_admins,public.fit_events from anon,authenticated;
+create or replace function public.save_backup(payload jsonb) returns void language plpgsql security definer set search_path='' as $$ begin if auth.uid() is null or octet_length(payload::text)>2000000 then raise exception 'Backup inválido'; end if; insert into public.fit_backups values(auth.uid(),payload,now()) on conflict(user_id) do update set payload=excluded.payload,updated_at=now(); end $$;
+create or replace function public.read_backup() returns jsonb language sql security definer set search_path='' as $$ select b.payload from public.fit_backups b where b.user_id=auth.uid() $$;
+create or replace function public.delete_backup() returns void language sql security definer set search_path='' as $$ delete from public.fit_backups where user_id=auth.uid() $$;
+create or replace function public.record_event(event_kind text,device_type text,standalone boolean) returns void language plpgsql security definer set search_path='' as $$ begin if auth.uid() is null then raise exception 'Login obrigatório'; end if; if exists(select 1 from public.fit_events e where e.user_id=auth.uid() and e.kind=event_kind and e.created_at>now()-interval '1 minute') then return; end if; insert into public.fit_events(user_id,kind,device,standalone) values(auth.uid(),event_kind,device_type,standalone); end $$;
+create or replace function public.admin_stats() returns jsonb language plpgsql security definer set search_path='' as $$ begin if not exists(select 1 from public.fit_admins where user_id=auth.uid()) then raise exception 'Acesso negado'; end if; return jsonb_build_object('accounts',(select count(*) from auth.users),'active',(select count(distinct user_id) from public.fit_events where created_at>now()-interval '7 days'),'workouts',(select count(*) from public.fit_events where kind='workout'),'installed',(select count(distinct user_id) from public.fit_events where standalone)); end $$;
+revoke execute on function public.save_backup(jsonb),public.read_backup(),public.delete_backup(),public.record_event(text,text,boolean),public.admin_stats() from public,anon;
+grant execute on function public.save_backup(jsonb),public.read_backup(),public.delete_backup(),public.record_event(text,text,boolean),public.admin_stats() to authenticated;
+-- Após criar e confirmar sua conta, copie o UUID em Authentication > Users e execute separadamente:
+-- insert into public.fit_admins(user_id) values ('SEU-UUID-AQUI');
